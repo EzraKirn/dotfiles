@@ -169,12 +169,15 @@ link_configs() {
   done
 }
 
+
 install_etc_configs() {
   say "Copying configs to /etc"
   copy_etc "$HOME/dotfiles/_etc/zram-generator.conf"   /etc/systemd/zram-generator.conf               # compressed swap in RAM
-  copy_etc "$HOME/dotfiles/_etc/lid-and-power.conf"    /etc/systemd/logind.conf.d/lid-and-power.conf  # lid and power
+  copy_etc "$HOME/dotfiles/_etc/lid-and-power.conf"    /etc/systemd/logind.conf.d/lid-and-power.conf  # lid close locks the screen (needs xss-lock running)
   copy_etc "$HOME/dotfiles/_etc/daemon.json"           /etc/docker/daemon.json                        # DNS servers for containers
   copy_etc "$HOME/dotfiles/_etc/config.ini"            /etc/ly/config.ini                             # login screen (animation = matrix)
+  copy_etc "$HOME/dotfiles/_etc/reflector.conf"        /etc/xdg/reflector/reflector.conf   # mirror list settings for reflector.timer
+
 }
  
 ## --- Helpers --- ###
@@ -246,6 +249,7 @@ copy_etc() {
   sudo install -Dm"$mode" "$src" "$dst"
   echo "copied  $src -> $dst"
 }
+
 ## --- Installers --- ###
 
 install_packages() {
@@ -253,6 +257,13 @@ install_packages() {
   load_packages
   if [ "${#PACMAN_PACKAGES[@]}" -eq 0 ]; then echo "none listed"; return; fi
   sudo pacman -Syu --needed --noconfirm "${PACMAN_PACKAGES[@]}"
+}
+
+setup_nvim() {
+  say "Restoring Neovim plugins"
+  if ! nvim --headless "+Lazy! restore" +qa; then
+    echo "Neovim plugin restore failed, run :Lazy restore inside nvim"
+  fi
 }
 
 install_yay() {
@@ -346,8 +357,15 @@ initrd  /intel-ucode.img
 initrd  /initramfs-linux-lts.img
 options root=UUID=$uuid rw loglevel=3 quiet zswap.enabled=0
 EOT
-   # park archinstall's own entries so the menu only shows ours (renamed, not deleted)
+  # park archinstall's own entries so the menu only shows ours (renamed, not deleted)
   sudo find /boot/loader/entries -name '*.conf' ! -name arch.conf ! -name arch-lts.conf -exec mv {} {}.bak \;
+
+  sudo tee /boot/loader/loader.conf >/dev/null <<EOT
+default arch.conf
+timeout 3
+console-mode max
+editor no
+EOT
 
   say "Login shell"
   if [ "$(getent passwd "$USER" | cut -d: -f7)" != "/usr/bin/fish" ]; then
@@ -375,6 +393,7 @@ main() {
   install_yay_packages      # AUR packages (needs yay)
   install_firefox_esr       # must come before link_configs: it creates the profile
   link_configs              # symlinks, user.js needs the Firefox profile
+  setup_nvim
   install_claude_code
 
   install_etc_configs       # copies from _etc to /etc (needs the packages: docker, ly, ...)
