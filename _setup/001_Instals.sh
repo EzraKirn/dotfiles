@@ -313,7 +313,22 @@ install_claude_code() {
   bash "$tmp"
   rm -f "$tmp"
 }
- 
+
+install_latex_package() {
+  say "Cloning LaTexPWR"
+  local url="git@github.com:EzraKirn/LaTexPWR.git"
+  local dir="$HOME/texmf/tex/latex/mylatex/LaTexPWR"
+
+  if [ -d "$dir/.git" ]; then
+    git -C "$dir" pull --ff-only
+  else
+    mkdir -p "$(dirname "$dir")"
+    git clone "$url" "$dir"
+  fi
+
+  mktexlsr "$HOME/texmf"      # index the personal texmf tree so LaTeX finds the package
+}
+
 ## --- System config --- ###
 configure_MISC() {
   say "Groups"
@@ -395,6 +410,7 @@ main() {
   link_configs              # symlinks, user.js needs the Firefox profile
   setup_nvim
   install_claude_code
+  install_latex_package
 
   install_etc_configs       # copies from _etc to /etc (needs the packages: docker, ly, ...)
   configure_MISC   
